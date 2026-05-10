@@ -1,0 +1,18 @@
+{
+  "creditCharges": [
+    { "merchant": "דיסני+", "date": "2026-05-01", "category": "בידור", "amount": 49.9 },
+    { "merchant": "אינטרנט", "date": "2026-05-05", "category": "שירותים", "amount": 125 },
+    { "merchant": "סופרמרקט", "date": "2026-05-10", "category": "מזון", "amount": 1500 },
+    { "merchant": "מותרות", "date": "2026-05-15", "category": "קניות", "amount": 500 }
+  ],
+  "fixedCharges": [
+    { "name": "שכר דירה", "cycle": "monthly", "nextDue": "2026-05-01", "amount": 3000 },
+    { "name": "וועד בית", "cycle": "monthly", "nextDue": "2026-05-01", "amount": 300 },
+    { "name": "חברת חשמל", "cycle": "monthly", "nextDue": "2026-05-01", "amount": 750 },
+    { "name": "מים", "cycle": "monthly", "nextDue": "2026-05-15", "amount": 180 }
+  ],
+  "partners": [
+    { "name": "אני", "phone": "" },
+    { "name": "בן/בת זוג", "phone": "" }
+  ]
+}

@@ -1,0 +1,1880 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SYM — ניהול הוצאות משותפות</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    :root {
+      --lime: #C7FF3D; --lime-deep: #9FE21A; --lime-soft: #E8FFA5; --lime-ink: #5C8B0A;
+      --ink: #0A0A0A; --ink-700: #1F1F1E; --ink-500: #3D3D3B; --ink-300: #6B6B68;
+      --ink-200: #A8A8A4; --ink-100: #D8D7D1;
+      --paper: #F5F4EF; --paper-2: #FAFAF7; --paper-3: #ECEBE4;
+      --positive: #C7FF3D; --negative: #FF6B5A; --warning: #FFC847; --info: #6FA8FF; --accent: #9C7BFF;
+      --radius-sm: 8px; --radius-md: 14px; --radius-lg: 22px; --radius-pill: 999px;
+      --shadow-card: 0 1px 3px rgba(0,0,0,.08), 0 4px 16px rgba(0,0,0,.06);
+      --shadow-hover: 0 8px 24px rgba(0,0,0,.06);
+      --shadow-glow: 0 24px 80px -20px rgba(199,255,61,.4);
+      --shadow-splash: 0 20px 60px -10px rgba(199,255,61,.45);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      background: var(--paper); color: var(--ink);
+      min-height: 100vh; -webkit-font-smoothing: antialiased;
+    }
+    .mono, .tabular-nums { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    .caption {
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500;
+      letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-300);
+    }
+    button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+      outline: 2px solid var(--lime); outline-offset: 2px;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .5; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--ink-100); border-radius: 9px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--ink-200); }
+
+    /* ─── Animations ─── */
+    @keyframes splashIn {
+      0% { opacity: 0; transform: scale(0.92); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes splashOut {
+      0% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: none; }
+    }
+    @keyframes drawerIn {
+      from { transform: translateX(100%); }
+      to { transform: translateX(0); }
+    }
+    .splash-pill { animation: splashIn 450ms cubic-bezier(.2,.8,.2,1) both; }
+    .splash-leave { animation: splashOut 350ms ease-out both; }
+    .fade-in { animation: fadeIn 200ms ease-out both; }
+    .drawer-in { animation: drawerIn 280ms cubic-bezier(.2,.8,.2,1) both; }
+
+    /* ─── SYM Logo Pill ─── */
+    .sym-pill {
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--lime); color: var(--ink);
+      border-radius: var(--radius-pill); border: none;
+      font-family: 'Space Grotesk', sans-serif; font-weight: 700;
+      letter-spacing: -0.05em; line-height: 0.85;
+      padding: 0.32em 0.55em;
+    }
+    .sym-pill.inverse { background: var(--ink); color: var(--lime); }
+
+    /* ─── Buttons ─── */
+    .btn-primary {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      background: var(--lime); color: var(--ink); border: none;
+      border-radius: var(--radius-md); padding: 12px 20px;
+      font-weight: 600; font-size: 14px; cursor: pointer;
+      transition: background 150ms ease, transform 100ms ease;
+    }
+    .btn-primary:hover { background: var(--lime-deep); }
+    .btn-primary:active { transform: translateY(1px); }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-ghost {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      background: transparent; color: var(--ink); border: 1px solid var(--ink);
+      border-radius: var(--radius-md); padding: 11px 20px;
+      font-weight: 600; font-size: 14px; cursor: pointer;
+      transition: background 150ms ease;
+    }
+    .btn-ghost:hover { background: var(--ink); color: var(--lime); }
+
+    .btn-dark {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      background: var(--ink); color: var(--lime); border: none;
+      border-radius: var(--radius-md); padding: 12px 20px;
+      font-weight: 600; font-size: 14px; cursor: pointer;
+      transition: opacity 150ms ease;
+    }
+    .btn-dark:hover { opacity: 0.9; }
+
+    /* ─── Cards ─── */
+    .sym-card {
+      background: var(--paper-2); border: 1px solid var(--paper-3);
+      border-radius: var(--radius-lg); padding: 24px;
+      box-shadow: var(--shadow-card);
+    }
+
+    /* ─── Tooltip ─── */
+    .info-pop {
+      position: absolute; z-index: 60; max-width: 260px;
+      background: var(--ink); color: var(--paper);
+      padding: 12px 14px; border-radius: var(--radius-md);
+      font-size: 13px; line-height: 1.45;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.18);
+    }
+    .info-pop::after {
+      content: ''; position: absolute; top: -6px; right: 14px;
+      border-left: 6px solid transparent; border-right: 6px solid transparent;
+      border-bottom: 6px solid var(--ink);
+    }
+  </style>
+</head>
+<body>
+<div id="root" aria-busy="true"></div>
+
+<script type="text/babel" data-presets="env,react">
+const { useState, useMemo, useRef, useEffect, useCallback } = React;
+
+/* ════════════════════════════════════════════════════════════
+   1.  Constants
+   ══════════════════════════════════════════════════════════ */
+const CATEGORIES = ['מזון', 'קניות', 'בידור', 'שירותים', 'תחבורה', 'בריאות', 'אחר'];
+const CAT_COLORS = {
+  'מזון':    { bg: '#FFF3D6', fg: '#7A5A00', bd: '#FFE7A1' },
+  'קניות':   { bg: '#FFE0EE', fg: '#9F1F60', bd: '#FFB9D8' },
+  'בידור':   { bg: '#EEE0FF', fg: '#5B2BBA', bd: '#D6BFFF' },
+  'שירותים': { bg: '#DDF1FF', fg: '#1B4F8C', bd: '#B5DBFF' },
+  'תחבורה':  { bg: '#D6F5F2', fg: '#0F5E5A', bd: '#A5E5DF' },
+  'בריאות':  { bg: '#DFFBE0', fg: '#1F7028', bd: '#B0EEB6' },
+  'אחר':     { bg: '#ECEBE4', fg: '#3D3D3B', bd: '#D8D7D1' },
+};
+const HE_MONTHS = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+
+const DATE_KEYS     = ['תאריך','date','transaction date','trans date','תאריך עסקה'];
+const MERCHANT_KEYS = ['בית עסק','שם בית עסק','שם עסק','שם','עסק','merchant','description','תיאור','name','business','vendor','payee','תיאור עסקה'];
+const AMOUNT_KEYS   = ['סכום','חיוב','סך','amount','charge','debit','credit','total','סכום חיוב'];
+const NAME_KEYS     = ['שם','name','שם השירות','שם החיוב','description','תיאור','שירות'];
+const NEXTDUE_KEYS  = ['חיוב הבא','תאריך חיוב','תאריך','due','next due','date'];
+const CYCLE_KEYS    = ['מחזור','cycle','תדירות'];
+
+const STORAGE_KEYS = {
+  credit:     'sym:creditCharges',
+  fixed:      'sym:fixedCharges',
+  partners:   'sym:partners',
+  splitMode:  'sym:splitMode',
+  splitCount: 'sym:splitCount',
+};
+
+/* ════════════════════════════════════════════════════════════
+   2.  Utilities
+   ══════════════════════════════════════════════════════════ */
+let _uid = 1000;
+const uid = () => String(++_uid);
+
+const fmt = (n) =>
+  '₪' + Number(n || 0).toLocaleString('he-IL', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+const fmtDate = (s) => {
+  if (!s) return '—';
+  const [y, m, d] = s.split('-');
+  if (!y || !m || !d) return s;
+  return `${+d} ${HE_MONTHS[+m - 1]} ${y}`;
+};
+
+const todayStr = () => new Date().toISOString().slice(0, 10);
+
+const monthStr = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+function normalizeDate(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, '0');
+    const d = String(val.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const s = String(val).trim();
+  const ddmm = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (ddmm) return `${ddmm[3]}-${ddmm[2].padStart(2,'0')}-${ddmm[1].padStart(2,'0')}`;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  return s;
+}
+
+function findCol(headers, keywords) {
+  const lower = headers.map(h => String(h).toLowerCase().trim());
+  for (const kw of keywords) {
+    const idx = lower.findIndex(h => h.includes(kw.toLowerCase()));
+    if (idx !== -1) return headers[idx];
+  }
+  return null;
+}
+
+function mapCreditRows(rows) {
+  if (!rows.length) return null;
+  const headers = Object.keys(rows[0]);
+  const merchantCol = findCol(headers, MERCHANT_KEYS);
+  const amountCol   = findCol(headers, AMOUNT_KEYS);
+  // Require real header matches for both essential fields
+  if (!merchantCol || !amountCol) return null;
+  const dateCol = findCol(headers, DATE_KEYS);
+  return rows
+    .map(r => ({
+      id: uid(),
+      merchant: String(r[merchantCol] || '').trim(),
+      date: dateCol ? (normalizeDate(r[dateCol]) || todayStr()) : todayStr(),
+      category: 'אחר',
+      amount: Math.abs(parseFloat(r[amountCol]) || 0),
+    }))
+    .filter(t => t.merchant && t.amount > 0);
+}
+
+function mapFixedRows(rows) {
+  if (!rows.length) return null;
+  const headers = Object.keys(rows[0]);
+  const nameCol   = findCol(headers, NAME_KEYS) || findCol(headers, MERCHANT_KEYS);
+  const amountCol = findCol(headers, AMOUNT_KEYS);
+  if (!nameCol || !amountCol) return null;
+  const nextDueCol = findCol(headers, NEXTDUE_KEYS);
+  const cycleCol   = findCol(headers, CYCLE_KEYS);
+  return rows
+    .map(r => {
+      const cycleRaw = String(r[cycleCol] || '').toLowerCase().trim();
+      const cycle = cycleRaw.includes('שנת') || cycleRaw.includes('year') ? 'yearly' : 'monthly';
+      return {
+        id: uid(),
+        name: String(r[nameCol] || '').trim(),
+        cycle,
+        nextDue: nextDueCol ? (normalizeDate(r[nextDueCol]) || todayStr()) : todayStr(),
+        amount: Math.abs(parseFloat(r[amountCol]) || 0),
+      };
+    })
+    .filter(t => t.name && t.amount > 0);
+}
+
+async function readWorkbook(file) {
+  const buffer = await file.arrayBuffer();
+  return XLSX.read(buffer, { type: 'array', cellDates: true });
+}
+
+/**
+ *  Smart sheet parser — handles two file shapes:
+ *    A) Standard tables with named headers ("תאריך", "סכום", "בית עסק"...)
+ *    B) Free-form layouts with multiple side-by-side sections, e.g.
+ *         | סה״כ | כרטיס אשראי |        | חיובים קבועים |          |
+ *         | 6812 | 49.9        | דיסני  | 3000          | שכר דירה |
+ *  Returns rows shaped per kind ('credit' or 'fixed').
+ */
+function smartParseSheet(sheet, kind) {
+  // Strategy A — header-based (returns null if headers don't include real keywords)
+  const namedRows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+  const headerBased = kind === 'credit' ? mapCreditRows(namedRows) : mapFixedRows(namedRows);
+  if (headerBased && headerBased.length > 0) return headerBased;
+
+  // Strategy B — AOA scan with section detection
+  const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+  if (!aoa.length) return [];
+
+  const headerRe = /אשראי|credit|כרטיס|קבוע|קבע|הוראות|standing|recurring/i;
+  const isHeaderRow = (row) =>
+    row.some((c) => typeof c === 'string' && headerRe.test(c));
+
+  // Detect column → section by scanning the first matching header row
+  const colKind = {};
+  for (let r = 0; r < Math.min(6, aoa.length); r++) {
+    if (!isHeaderRow(aoa[r] || [])) continue;
+    let last = null;
+    for (let c = 0; c < aoa[r].length; c++) {
+      const v = String(aoa[r][c] || '').toLowerCase();
+      if (/אשראי|credit|כרטיס/.test(v)) last = 'credit';
+      else if (/קבוע|קבע|הוראות|standing|recurring/.test(v)) last = 'fixed';
+      if (last) colKind[c] = last;
+    }
+    break;
+  }
+  const restrictByKind = Object.keys(colKind).length > 0;
+
+  const isNum = (v) => typeof v === 'number' && !isNaN(v) && v > 0;
+  const isText = (v) => typeof v === 'string' && v.trim().length > 0;
+  const isTotalText = (v) => /^\s*(סה״כ|סהכ|סך|total)\s*$/i.test(String(v).trim());
+  // Common Hebrew credit-card "transaction type" keywords — should never be used as merchant names
+  const TYPE_WORDS = /^(רגילה|רגיל|רגילות|תשלומים|תשלום|חיוב|חיובים|קרדיט|חוץ|חוץ\s*לארץ|installment|standard|recurring)$/i;
+  const isTypeWord = (v) => typeof v === 'string' && TYPE_WORDS.test(v.trim());
+  // Pick the row's date (first cell that's a Date object, when cellDates:true is used)
+  const findRowDate = (row) => {
+    for (const v of row) if (v instanceof Date) return normalizeDate(v);
+    return null;
+  };
+
+  const results = [];
+  for (let r = 0; r < aoa.length; r++) {
+    const row = aoa[r] || [];
+    if (isHeaderRow(row)) continue;
+
+    const rowDate = findRowDate(row);
+    // Per-row dedup by amount — handles bank exports with two identical amount columns
+    const seenInRow = new Map();
+
+    for (let c = 0; c < row.length; c++) {
+      const cell = row[c];
+      if (!isNum(cell)) continue;
+      if (restrictByKind && colKind[c] !== kind) continue;
+
+      const right = row[c + 1];
+      const left  = row[c - 1];
+      // Prefer a real merchant-like name (skip type words like "רגילה")
+      let name = null;
+      for (const v of [right, left]) {
+        if (isText(v) && !isTotalText(v) && !isTypeWord(v)) { name = v.trim(); break; }
+      }
+      if (!name) continue; // skip cells whose only adjacent text is a type word
+
+      const amtKey = cell.toFixed(2);
+      const existing = seenInRow.get(amtKey);
+      if (!existing) {
+        seenInRow.set(amtKey, { name, amount: Math.abs(cell), date: rowDate });
+      }
+    }
+
+    for (const entry of seenInRow.values()) results.push(entry);
+  }
+
+  if (kind === 'credit') {
+    return results.map(({ name, amount, date }) => ({
+      id: uid(),
+      merchant: name,
+      date: date || todayStr(),
+      category: 'אחר',
+      amount,
+    }));
+  }
+  return results.map(({ name, amount, date }) => ({
+    id: uid(),
+    name,
+    cycle: 'monthly',
+    nextDue: date || todayStr(),
+    amount,
+  }));
+}
+
+/**
+ *  Classify each incoming row vs existing data:
+ *    'duplicate'  — exact match (will be skipped)
+ *    'similar'    — soft match (needs user approval)
+ *    'new'        — clean (auto-import)
+ */
+function classifyRows(incoming, existing, kind) {
+  const keyOf = (r) => kind === 'credit'
+    ? `${(r.merchant||'').toLowerCase()}::${r.date||''}::${(r.amount||0).toFixed(2)}`
+    : `${(r.name||'').toLowerCase()}::${(r.amount||0).toFixed(2)}`;
+  const softKeyOf = (r) => kind === 'credit'
+    ? `${(r.merchant||'').toLowerCase()}::${(r.amount||0).toFixed(2)}`
+    : `${(r.name||'').toLowerCase()}`;
+
+  const existKeys = new Set(existing.map(keyOf));
+  const existSoft = new Set(existing.map(softKeyOf));
+
+  return incoming.map(r => {
+    if (existKeys.has(keyOf(r))) return { ...r, _flag: 'duplicate' };
+    if (existSoft.has(softKeyOf(r))) return { ...r, _flag: 'similar' };
+    return { ...r, _flag: 'new' };
+  });
+}
+
+function buildWaUrl(phone, name, amount, breakdown) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return null;
+  const text = `שלום ${name},
+החיוב החודשי שלך: ${fmt(amount)}
+
+${breakdown}
+
+אנא העבר/י לחשבון.`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
+/* ════════════════════════════════════════════════════════════
+   3.  Icons (inline SVG)
+   ══════════════════════════════════════════════════════════ */
+const Ic = ({ d, size = 20 }) => (
+  <svg width={size} height={size} fill="none" stroke="currentColor"
+       strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d={d} />
+  </svg>
+);
+const IconMenu  = (p) => <Ic {...p} d="M4 6h16M4 12h16M4 18h16" />;
+const IconClose = (p) => <Ic {...p} d="M6 18 18 6M6 6l12 12" />;
+const IconPlus  = (p) => <Ic {...p} d="M12 5v14M5 12h14" />;
+const IconUpload = (p) => <Ic {...p} d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5-5 5 5M12 5v12" />;
+const IconTrash = (p) => <Ic {...p} d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z" />;
+const IconEdit = (p) => <Ic {...p} d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />;
+const IconInfo = (p) => <Ic {...p} d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 8h.01M11 12h1v5h1" />;
+const IconWhatsApp = (p) => (
+  <svg width={p.size || 20} height={p.size || 20} viewBox="0 0 24 24" fill="currentColor">
+    <path d="M17.6 6.32A8 8 0 0 0 4.13 13.4l-1.13 4.13 4.23-1.11a8 8 0 0 0 11.55-7.18 7.94 7.94 0 0 0-1.18-2.92zM12 14.96a6.6 6.6 0 0 1-3.36-.92l-.24-.14-2.5.66.67-2.45-.16-.25a6.6 6.6 0 1 1 5.59 3.1zm3.62-4.95c-.2-.1-1.18-.58-1.36-.65-.18-.07-.32-.1-.45.1-.13.2-.51.65-.63.78-.12.13-.23.15-.43.05-.2-.1-.84-.31-1.6-.99-.6-.53-1-1.18-1.12-1.38-.12-.2-.01-.31.09-.41.09-.09.2-.23.3-.35.1-.12.13-.2.2-.33.07-.13.03-.25-.02-.35-.05-.1-.45-1.1-.62-1.5-.16-.39-.33-.34-.45-.34l-.39-.01a.74.74 0 0 0-.54.25c-.18.2-.7.69-.7 1.67 0 .98.71 1.93.81 2.06.1.13 1.4 2.14 3.4 3 .47.21.85.33 1.14.42.48.16.92.13 1.27.08.39-.06 1.18-.48 1.34-.94.17-.46.17-.86.12-.94-.05-.08-.18-.13-.38-.23z"/>
+  </svg>
+);
+const IconCheck = (p) => <Ic {...p} d="M5 13l4 4L19 7" />;
+const IconWarn = (p) => <Ic {...p} d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01" />;
+const IconExport = (p) => <Ic {...p} d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />;
+
+/* ════════════════════════════════════════════════════════════
+   4.  Logo
+   ══════════════════════════════════════════════════════════ */
+function Logo({ size = 36, inverse = false, glow = false, className = '' }) {
+  const fontSize = size * 0.62;
+  return (
+    <span
+      className={`sym-pill ${inverse ? 'inverse' : ''} ${className}`.trim()}
+      style={{
+        fontSize: `${fontSize}px`,
+        height: `${size}px`,
+        boxShadow: glow ? 'var(--shadow-splash)' : undefined,
+      }}
+      aria-label="SYM">
+      sym
+    </span>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+   5.  Modal
+   ══════════════════════════════════════════════════════════ */
+function Modal({ title, onClose, children, wide = false }) {
+  useEffect(() => {
+    const esc = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', esc);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', esc);
+      document.body.style.overflow = '';
+    };
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+         onClick={onClose}>
+      <div className="absolute inset-0" style={{ background: 'rgba(10,10,10,0.45)', backdropFilter: 'blur(4px)' }} />
+      <div
+        className="relative fade-in w-full p-6"
+        style={{
+          maxWidth: wide ? '760px' : '460px',
+          background: 'var(--paper-2)',
+          borderRadius: 'var(--radius-lg)',
+          boxShadow: '0 24px 64px rgba(0,0,0,0.25)',
+          maxHeight: '90vh', overflowY: 'auto'
+        }}
+        onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-xl font-semibold" style={{ color: 'var(--ink)', letterSpacing: '-0.015em' }}>{title}</h3>
+          <button onClick={onClose}
+                  aria-label="סגור"
+                  className="p-1.5 rounded-lg"
+                  style={{ color: 'var(--ink-300)' }}>
+            <IconClose />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+   6.  Category Badge
+   ══════════════════════════════════════════════════════════ */
+function CategoryBadge({ cat }) {
+  const c = CAT_COLORS[cat] || CAT_COLORS['אחר'];
+  return (
+    <span
+      style={{
+        background: c.bg, color: c.fg, border: `1px solid ${c.bd}`,
+        padding: '2px 10px', borderRadius: 'var(--radius-pill)',
+        fontSize: '11px', fontWeight: 500, fontFamily: 'JetBrains Mono, monospace',
+        letterSpacing: '0.04em', whiteSpace: 'nowrap'
+      }}>
+      {cat}
+    </span>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+   7.  Splash Screen
+   ══════════════════════════════════════════════════════════ */
+function Splash({ onDone }) {
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    const t1 = setTimeout(() => setLeaving(true), 3650);
+    const t2 = setTimeout(() => onDone(), 4000);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [onDone]);
+  return (
+    <div
+      className={leaving ? 'splash-leave' : ''}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 100,
+        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+        background: 'var(--ink)',
+        backgroundImage: 'radial-gradient(circle at 50% 50%, rgba(199,255,61,0.18) 0%, rgba(10,10,10,0) 60%)',
+      }}
+      role="status"
+      aria-label="SYM">
+      <Logo size={140} glow className="splash-pill" />
+      <div className="caption splash-pill" style={{ marginTop: '32px', color: 'var(--lime-soft)', animationDelay: '120ms' }}>
+        SHARED · YOURS · MANAGED
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+   8.  Tooltip / Info Popover
+   ══════════════════════════════════════════════════════════ */
+function InfoPopover({ text }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e) => { if (!wrapRef.current?.contains(e.target)) setOpen(false); };
+    const onEsc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDoc);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [open]);
+  return (
+    <span ref={wrapRef} style={{ position: 'relative', display: 'inline-flex' }}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        aria-label="מידע נוסף"
+        aria-expanded={open}
+        style={{
+          width: 22, height: 22, borderRadius: '50%',
+          border: `1.5px solid var(--ink-300)`, color: 'var(--ink-300)',
+          background: 'transparent', cursor: 'pointer',
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          fontSize: 13, fontWeight: 600, fontFamily: 'JetBrains Mono, monospace',
+          padding: 0
+        }}>
+        i
+      </button>
+      {open && (
+        <div className="info-pop fade-in" role="tooltip" style={{ top: 32, right: -8 }}>
+          {text}
+        </div>
+      )}
+    </span>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+   9.  Charge row + Charges container (shared)
+   ══════════════════════════════════════════════════════════ */
+function ChargeRow({ children, amount, onEdit, onDelete }) {
+  return (
+    <div
+      className="group"
+      style={{
+        display: 'grid', gridTemplateColumns: '1fr auto auto',
+        alignItems: 'center', gap: 14,
+        padding: '12px 4px', borderBottom: '1px solid var(--paper-3)',
+      }}>
+      {children}
+      <span className="mono" dir="ltr"
+        style={{
+          fontSize: 15, fontWeight: 500, color: 'var(--negative)',
+          whiteSpace: 'nowrap',
+        }}>
+        {fmt(amount)}
+      </span>
+      <div style={{ display: 'flex', gap: 4, opacity: 0.4 }}>
+        <button onClick={onEdit} aria-label="עריכה"
+                style={{ padding: 6, borderRadius: 8, color: 'var(--ink-500)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
+          <IconEdit size={16} />
+        </button>
+        <button onClick={onDelete} aria-label="מחיקה"
+                style={{ padding: 6, borderRadius: 8, color: 'var(--negative)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
+          <IconTrash size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ChargesContainer({
+  caption, title, info, count, charges, total,
+  onAdd, onEdit, onDelete, onUpload, renderRow, amountOf,
+}) {
+  const fileRef = useRef(null);
+  const triggerUpload = () => fileRef.current?.click();
+  const handleFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-upload
+    if (!file) return;
+    onUpload(file);
+  };
+
+  return (
+    <section className="sym-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+        <div>
+          <div className="caption" style={{ marginBottom: 6 }}>{caption}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.015em', margin: 0 }}>
+              {title}
+            </h2>
+            {info && <InfoPopover text={info} />}
+          </div>
+          <div className="caption" style={{ marginTop: 6, color: 'var(--ink-200)' }}>{count} רשומות</div>
+        </div>
+      </header>
+
+      <div style={{ minHeight: 80 }}>
+        {charges.length === 0 ? (
+          <div style={{ padding: '32px 0', textAlign: 'center', color: 'var(--ink-200)', fontSize: 14 }}>
+            אין רשומות. השתמש בכפתורים למטה כדי להוסיף.
+          </div>
+        ) : (
+          charges.map((c) => (
+            <ChargeRow key={c.id} amount={amountOf(c)}
+              onEdit={() => onEdit(c)} onDelete={() => onDelete(c.id)}>
+              {renderRow(c)}
+            </ChargeRow>
+          ))
+        )}
+      </div>
+
+      <div
+        style={{
+          background: 'var(--ink)', color: 'var(--lime)',
+          borderRadius: 'var(--radius-md)', padding: '14px 18px',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        }}>
+        <span className="caption" style={{ color: 'var(--lime-soft)' }}>סה״כ</span>
+        <span className="mono" style={{ fontSize: 22, fontWeight: 500 }} dir="ltr">{fmt(total)}</span>
+      </div>
+
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <button className="btn-primary" onClick={onAdd} style={{ flex: 1, minWidth: 160 }}>
+          <IconPlus size={16} />
+          הוספה ידנית
+        </button>
+        <button className="btn-ghost" onClick={triggerUpload} style={{ flex: 1, minWidth: 160 }}>
+          <IconUpload size={16} />
+          סריקה חכמה
+        </button>
+        <input
+          ref={fileRef} type="file" accept=".xlsx,.xls,.csv"
+          style={{ display: 'none' }} onChange={handleFile} />
+      </div>
+    </section>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+  10.  Forms (Credit / Fixed / Partner)
+   ══════════════════════════════════════════════════════════ */
+const inputStyle = {
+  width: '100%', padding: '10px 12px',
+  border: '1px solid var(--ink-100)', borderRadius: 'var(--radius-md)',
+  fontSize: 14, fontFamily: 'inherit', background: 'var(--paper-2)',
+  color: 'var(--ink)',
+};
+const labelStyle = {
+  display: 'block', fontSize: 13, fontWeight: 500,
+  color: 'var(--ink-500)', marginBottom: 6,
+};
+
+function CreditForm({ initial, onSave, onClose }) {
+  const [form, setForm] = useState(initial
+    ? { ...initial, amount: String(initial.amount) }
+    : { merchant: '', date: todayStr(), category: 'אחר', amount: '' });
+  const submit = (e) => {
+    e.preventDefault();
+    if (!form.merchant.trim() || !form.amount) return;
+    onSave({ ...form, amount: parseFloat(form.amount) });
+    onClose();
+  };
+  return (
+    <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div>
+        <label style={labelStyle}>שם בית עסק</label>
+        <input style={inputStyle} value={form.merchant}
+               onChange={(e) => setForm({ ...form, merchant: e.target.value })}
+               placeholder="לדוגמה: סופרמרקט" required autoFocus />
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div>
+          <label style={labelStyle}>תאריך</label>
+          <input type="date" style={inputStyle} value={form.date}
+                 onChange={(e) => setForm({ ...form, date: e.target.value })} />
+        </div>
+        <div>
+          <label style={labelStyle}>סכום (₪)</label>
+          <input type="number" min="0" step="0.01" style={inputStyle} value={form.amount}
+                 onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                 placeholder="0.00" required />
+        </div>
+      </div>
+      <div>
+        <label style={labelStyle}>קטגוריה</label>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {CATEGORIES.map((cat) => {
+            const c = CAT_COLORS[cat];
+            const active = form.category === cat;
+            return (
+              <button key={cat} type="button"
+                onClick={() => setForm({ ...form, category: cat })}
+                style={{
+                  padding: '6px 12px', borderRadius: 'var(--radius-pill)',
+                  fontSize: 12, fontWeight: 500,
+                  border: `1px solid ${active ? c.fg : 'var(--ink-100)'}`,
+                  background: active ? c.bg : 'transparent',
+                  color: active ? c.fg : 'var(--ink-300)',
+                  cursor: 'pointer',
+                }}>
+                {cat}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingTop: 6 }}>
+        <button type="button" onClick={onClose} className="btn-ghost">ביטול</button>
+        <button type="submit" className="btn-primary">שמירה</button>
+      </div>
+    </form>
+  );
+}
+
+function FixedForm({ initial, onSave, onClose }) {
+  const [form, setForm] = useState(initial
+    ? { ...initial, amount: String(initial.amount) }
+    : { name: '', cycle: 'monthly', nextDue: todayStr(), amount: '' });
+  const monthlyEq = form.cycle === 'yearly' && form.amount
+    ? (parseFloat(form.amount) / 12).toFixed(2) : null;
+  const submit = (e) => {
+    e.preventDefault();
+    if (!form.name.trim() || !form.amount) return;
+    onSave({ ...form, amount: parseFloat(form.amount) });
+    onClose();
+  };
+  return (
+    <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div>
+        <label style={labelStyle}>שם החיוב</label>
+        <input style={inputStyle} value={form.name}
+               onChange={(e) => setForm({ ...form, name: e.target.value })}
+               placeholder="לדוגמה: חברת חשמל" required autoFocus />
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div>
+          <label style={labelStyle}>תדירות</label>
+          <select style={inputStyle} value={form.cycle}
+                  onChange={(e) => setForm({ ...form, cycle: e.target.value })}>
+            <option value="monthly">חודשי</option>
+            <option value="yearly">שנתי</option>
+          </select>
+        </div>
+        <div>
+          <label style={labelStyle}>חיוב הבא</label>
+          <input type="date" style={inputStyle} value={form.nextDue}
+                 onChange={(e) => setForm({ ...form, nextDue: e.target.value })} />
+        </div>
+      </div>
+      <div>
+        <label style={labelStyle}>סכום ({form.cycle === 'yearly' ? '₪ לשנה' : '₪ לחודש'})</label>
+        <input type="number" min="0" step="0.01" style={inputStyle} value={form.amount}
+               onChange={(e) => setForm({ ...form, amount: e.target.value })}
+               placeholder="0.00" required />
+        {monthlyEq && (
+          <p style={{ marginTop: 6, fontSize: 12, color: 'var(--lime-ink)' }} dir="ltr">≈ ₪{monthlyEq} לחודש</p>
+        )}
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingTop: 6 }}>
+        <button type="button" onClick={onClose} className="btn-ghost">ביטול</button>
+        <button type="submit" className="btn-primary">שמירה</button>
+      </div>
+    </form>
+  );
+}
+
+function PartnerForm({ initial, onSave, onClose }) {
+  const [form, setForm] = useState(initial
+    ? { ...initial }
+    : { name: '', phone: '' });
+  const submit = (e) => {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    onSave(form);
+    onClose();
+  };
+  return (
+    <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div>
+        <label style={labelStyle}>שם השותף</label>
+        <input style={inputStyle} value={form.name}
+               onChange={(e) => setForm({ ...form, name: e.target.value })}
+               placeholder="שם" required autoFocus />
+      </div>
+      <div>
+        <label style={labelStyle}>טלפון לוואטסאפ (אופציונלי)</label>
+        <input style={{ ...inputStyle, fontFamily: 'JetBrains Mono, monospace' }}
+               value={form.phone}
+               onChange={(e) => setForm({ ...form, phone: e.target.value })}
+               placeholder="+972501234567" dir="ltr" />
+        <p style={{ marginTop: 6, fontSize: 12, color: 'var(--ink-300)' }}>
+          כולל קידומת מדינה. למשל: +972 לישראל.
+        </p>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingTop: 6 }}>
+        <button type="button" onClick={onClose} className="btn-ghost">ביטול</button>
+        <button type="submit" className="btn-primary">שמירה</button>
+      </div>
+    </form>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+  11.  Smart-Scan Review Modal
+   ══════════════════════════════════════════════════════════ */
+function ScanReviewModal({ kind, classified, onConfirm, onClose }) {
+  // Default include for 'new', exclude for 'duplicate', user-decides for 'similar'
+  const [picks, setPicks] = useState(() =>
+    Object.fromEntries(classified.map(r => [r.id, r._flag !== 'duplicate']))
+  );
+  const toggle = (id) => setPicks((p) => ({ ...p, [id]: !p[id] }));
+
+  const newRows = classified.filter(r => r._flag === 'new');
+  const similar = classified.filter(r => r._flag === 'similar');
+  const dups    = classified.filter(r => r._flag === 'duplicate');
+
+  const totalSelected = classified.filter(r => picks[r.id]).length;
+
+  const Section = ({ items, color, label, hint, allowToggle }) => {
+    if (!items.length) return null;
+    return (
+      <div style={{ marginBottom: 18 }}>
+        <div className="caption" style={{ color, marginBottom: 8 }}>
+          {label} · {items.length}
+        </div>
+        {hint && <div style={{ fontSize: 12, color: 'var(--ink-300)', marginBottom: 8 }}>{hint}</div>}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {items.map(r => (
+            <label key={r.id}
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'auto 1fr auto auto',
+                alignItems: 'center', gap: 12,
+                padding: '8px 12px',
+                background: 'var(--paper)', borderRadius: 'var(--radius-md)',
+                fontSize: 14, cursor: allowToggle ? 'pointer' : 'default',
+                opacity: allowToggle ? 1 : 0.6,
+              }}>
+              <input type="checkbox"
+                checked={!!picks[r.id]}
+                disabled={!allowToggle}
+                onChange={() => toggle(r.id)} />
+              <span>{kind === 'credit' ? r.merchant : r.name}</span>
+              <span className="mono" style={{ fontSize: 12, color: 'var(--ink-300)' }}>
+                {kind === 'credit' ? r.date : r.nextDue}
+              </span>
+              <span className="mono" dir="ltr" style={{ fontWeight: 500 }}>{fmt(r.amount)}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const confirm = () => {
+    const chosen = classified.filter(r => picks[r.id])
+      .map(({ _flag, ...rest }) => rest);
+    onConfirm(chosen);
+    onClose();
+  };
+
+  return (
+    <Modal title="סריקה חכמה — סקירת ייבוא" onClose={onClose} wide>
+      <Section items={newRows} color="var(--lime-ink)" label="חדשות (יוכנסו)" allowToggle />
+      <Section items={similar} color="#B07000" label="דומות (אישור נדרש)"
+               hint="זוהו רשומות עם שם וסכום זהים — בחר/י מה לכלול." allowToggle />
+      <Section items={dups} color="var(--negative)" label="כפילויות (ידולגו)"
+               hint="רשומות זהות לחלוטין — לא יוכנסו שוב." allowToggle={false} />
+      {classified.length === 0 && (
+        <p style={{ color: 'var(--ink-300)', textAlign: 'center', padding: '24px 0' }}>
+          לא זוהו רשומות בקובץ.
+        </p>
+      )}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                    paddingTop: 12, borderTop: '1px solid var(--paper-3)' }}>
+        <span className="caption">{totalSelected} ייבחרו לייבוא</span>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button className="btn-ghost" onClick={onClose}>ביטול</button>
+          <button className="btn-primary" onClick={confirm} disabled={totalSelected === 0}>
+            אשר ייבוא
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+  12.  Split Section
+   ══════════════════════════════════════════════════════════ */
+function SplitSection({
+  ccTotal, fixedTotal, grandTotal,
+  partners, setPartners,
+  splitMode, setSplitMode,
+  splitCount, setSplitCount,
+  onAddPartner,
+}) {
+  const N = Math.max(splitCount, partners.length);
+
+  const effectiveCount = Math.max(1, splitCount, partners.length);
+
+  // Compute share per partner per mode
+  const shares = useMemo(() => {
+    if (splitMode === 'equal') {
+      const each = grandTotal / effectiveCount;
+      // map first n partners; fill placeholders if not enough
+      return Array.from({ length: effectiveCount }, (_, i) => ({
+        partner: partners[i] || { id: `ghost-${i}`, name: `אדם ${i + 1}`, phone: '' },
+        amount: each,
+        ghost: !partners[i],
+      }));
+    }
+    if (splitMode === 'percent') {
+      return partners.map((p) => ({
+        partner: p,
+        amount: grandTotal * ((parseFloat(p.percent) || 0) / 100),
+      }));
+    }
+    // fixed
+    return partners.map((p) => ({
+      partner: p,
+      amount: parseFloat(p.fixed) || 0,
+    }));
+  }, [splitMode, splitCount, grandTotal, partners]);
+
+  const totalAssigned = shares.reduce((s, x) => s + (x.amount || 0), 0);
+  const pctSum = partners.reduce((s, p) => s + (parseFloat(p.percent) || 0), 0);
+  const remainder = grandTotal - totalAssigned;
+
+  const updatePartner = (id, patch) =>
+    setPartners((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  const removePartner = (id) =>
+    setPartners((ps) => ps.filter((p) => p.id !== id));
+
+  const breakdown = `אשראי: ${fmt(ccTotal)} | הוראות קבע: ${fmt(fixedTotal)}`;
+
+  return (
+    <section className="sym-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <header>
+        <div className="caption" style={{ marginBottom: 6 }}>SUMMARY · SPLIT</div>
+        <h2 style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.015em', margin: 0 }}>
+          סה״כ וחלוקה בין השותפים
+        </h2>
+      </header>
+
+      {/* KPI bar */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+        <KpiCard label="סה״כ אשראי" value={fmt(ccTotal)} tone="negative" />
+        <KpiCard label="סה״כ הוראות קבע" value={fmt(fixedTotal)} tone="negative" />
+        <KpiCard label="סה״כ חודשי" value={fmt(grandTotal)} tone="dark" big />
+      </div>
+
+      {/* Mode tabs */}
+      <div style={{ display: 'flex', gap: 6, padding: 4, background: 'var(--paper)',
+                    borderRadius: 'var(--radius-md)' }}>
+        {[
+          ['equal', 'שווה'],
+          ['percent', 'לפי אחוזים'],
+          ['fixed', 'סכום לאדם'],
+        ].map(([id, label]) => (
+          <button key={id} onClick={() => setSplitMode(id)}
+            style={{
+              flex: 1, padding: '10px 14px',
+              borderRadius: 'var(--radius-sm)', border: 'none',
+              fontSize: 13, fontWeight: 600,
+              background: splitMode === id ? 'var(--ink)' : 'transparent',
+              color: splitMode === id ? 'var(--lime)' : 'var(--ink-500)',
+              cursor: 'pointer',
+            }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Mode-specific control */}
+      {splitMode === 'equal' && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 14,
+                      background: 'var(--paper)', borderRadius: 'var(--radius-md)' }}>
+          <span style={{ fontSize: 14, color: 'var(--ink-500)', fontWeight: 500 }}>מספר שותפים:</span>
+          <Stepper value={effectiveCount} setValue={setSplitCount} min={Math.max(1, partners.length)} max={10} />
+          <span style={{ fontSize: 12, color: 'var(--ink-300)', marginInlineStart: 'auto' }}>עד 10 אנשים</span>
+        </div>
+      )}
+
+      {/* Partners list */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {shares.map(({ partner, amount, ghost }, i) => (
+          <PartnerRow
+            key={partner.id}
+            partner={partner}
+            amount={amount}
+            ghost={ghost}
+            mode={splitMode}
+            index={i}
+            breakdown={breakdown}
+            updatePartner={updatePartner}
+            removePartner={removePartner}
+          />
+        ))}
+        <button className="btn-ghost" onClick={onAddPartner} style={{ alignSelf: 'flex-start' }}>
+          <IconPlus size={16} /> הוספת שותף
+        </button>
+      </div>
+
+      {/* Validation */}
+      {splitMode === 'percent' && partners.length > 0 && (
+        <ValidationBar
+          ok={Math.abs(pctSum - 100) < 0.6}
+          okText="החלוקה תקינה (100%)"
+          warnText={`סכום האחוזים: ${pctSum.toFixed(1)}% — חייב להיות 100%`}
+        />
+      )}
+      {splitMode === 'fixed' && partners.length > 0 && (
+        <ValidationBar
+          ok={Math.abs(remainder) < 0.01}
+          okText="הסכומים מכסים בדיוק את החיוב"
+          warnText={remainder > 0
+            ? `חסר ${fmt(remainder)} מהסה״כ`
+            : `עודף של ${fmt(-remainder)} מעל הסה״כ`}
+        />
+      )}
+    </section>
+  );
+}
+
+function KpiCard({ label, value, tone, big }) {
+  const dark = tone === 'dark';
+  return (
+    <div
+      style={{
+        background: dark ? 'var(--ink)' : 'var(--paper)',
+        color: dark ? 'var(--lime)' : 'var(--ink)',
+        borderRadius: 'var(--radius-md)',
+        padding: '14px 16px',
+      }}>
+      <div className="caption" style={{ color: dark ? 'var(--lime-soft)' : 'var(--ink-300)' }}>{label}</div>
+      <div className="mono" dir="ltr"
+           style={{
+             fontSize: big ? 28 : 22, fontWeight: 500, marginTop: 6,
+             color: dark ? 'var(--lime)' : (tone === 'negative' ? 'var(--negative)' : 'var(--ink)'),
+           }}>{value}</div>
+    </div>
+  );
+}
+
+function Stepper({ value, setValue, min, max }) {
+  const dec = () => setValue(Math.max(min, value - 1));
+  const inc = () => setValue(Math.min(max, value + 1));
+  const btn = {
+    width: 32, height: 32, borderRadius: '50%',
+    border: '1px solid var(--ink-100)', background: 'var(--paper-2)',
+    fontSize: 18, fontWeight: 600, cursor: 'pointer', color: 'var(--ink)',
+  };
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <button onClick={dec} style={btn} aria-label="הפחת">−</button>
+      <span style={{ minWidth: 24, textAlign: 'center', fontWeight: 600, fontSize: 18 }}>{value}</span>
+      <button onClick={inc} style={btn} aria-label="הוסף">+</button>
+    </div>
+  );
+}
+
+function PartnerRow({ partner, amount, ghost, mode, index, breakdown, updatePartner, removePartner }) {
+  const waUrl = ghost ? null : buildWaUrl(partner.phone, partner.name, amount, breakdown);
+  const colors = ['#9C7BFF','#6FA8FF','#FF8FB1','#FFC847','#7FE0BD','#FF6B5A'];
+  const bg = colors[index % colors.length];
+
+  const sendWa = () => {
+    if (!waUrl) {
+      alert(`אין מספר טלפון לשותף ${partner.name}. ערוך/י את פרטיו.`);
+      return;
+    }
+    window.open(waUrl, '_blank', 'noopener');
+  };
+
+  return (
+    <div style={{
+      display: 'grid',
+      gridTemplateColumns: 'auto 1fr auto auto auto',
+      alignItems: 'center', gap: 12,
+      padding: '12px 14px', background: 'var(--paper)',
+      borderRadius: 'var(--radius-md)',
+      opacity: ghost ? 0.55 : 1,
+    }}>
+      <div style={{
+        width: 32, height: 32, borderRadius: '50%',
+        background: bg, color: '#fff',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: 13, fontWeight: 600,
+      }}>
+        {partner.name?.[0] || '?'}
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+        {ghost ? (
+          <span style={{ fontSize: 14, color: 'var(--ink-300)' }}>{partner.name}</span>
+        ) : (
+          <input value={partner.name}
+            onChange={(e) => updatePartner(partner.id, { name: e.target.value })}
+            style={{
+              border: 'none', background: 'transparent',
+              fontSize: 14, fontWeight: 500, color: 'var(--ink)',
+              padding: 0,
+            }} />
+        )}
+        {!ghost && partner.phone && (
+          <span dir="ltr" className="mono" style={{ fontSize: 11, color: 'var(--ink-300)' }}>{partner.phone}</span>
+        )}
+      </div>
+
+      {/* Mode-specific input */}
+      {!ghost && mode === 'percent' && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <input type="number" min="0" max="100" step="0.1"
+            value={partner.percent ?? ''}
+            onChange={(e) => updatePartner(partner.id, { percent: e.target.value })}
+            style={{
+              width: 60, padding: '4px 6px', textAlign: 'center',
+              border: '1px solid var(--ink-100)', borderRadius: 8,
+              fontSize: 13, fontFamily: 'JetBrains Mono, monospace',
+            }} />
+          <span style={{ fontSize: 12, color: 'var(--ink-300)' }}>%</span>
+        </div>
+      )}
+      {!ghost && mode === 'fixed' && (
+        <input type="number" min="0" step="0.01"
+          value={partner.fixed ?? ''}
+          onChange={(e) => updatePartner(partner.id, { fixed: e.target.value })}
+          placeholder="₪"
+          style={{
+            width: 90, padding: '4px 8px', textAlign: 'center',
+            border: '1px solid var(--ink-100)', borderRadius: 8,
+            fontSize: 13, fontFamily: 'JetBrains Mono, monospace',
+          }} />
+      )}
+      {(ghost || mode === 'equal') && <span />}
+
+      <span className="mono" dir="ltr"
+        style={{ fontSize: 16, fontWeight: 600, minWidth: 90, textAlign: 'left' }}>
+        {fmt(amount)}
+      </span>
+
+      {!ghost && (
+        <div style={{ display: 'flex', gap: 4 }}>
+          <button onClick={sendWa}
+            title={partner.phone ? 'שלח בוואטסאפ' : 'אין טלפון — הוסף/י דרך עריכה'}
+            style={{
+              padding: 8, borderRadius: 8,
+              background: 'var(--ink)',
+              color: 'var(--lime)', border: 'none', cursor: 'pointer',
+              opacity: partner.phone ? 1 : 0.4,
+            }}
+            aria-label="שלח בוואטסאפ">
+            <IconWhatsApp size={16} />
+          </button>
+          <button onClick={() => removePartner(partner.id)}
+            style={{ padding: 8, borderRadius: 8, background: 'transparent',
+                     color: 'var(--negative)', border: 'none', cursor: 'pointer' }}
+            aria-label="הסרה">
+            <IconTrash size={14} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ValidationBar({ ok, okText, warnText }) {
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 10,
+      padding: '10px 14px', borderRadius: 'var(--radius-md)',
+      background: ok ? 'rgba(199,255,61,0.18)' : 'rgba(255,200,71,0.2)',
+      border: `1px solid ${ok ? 'var(--lime-deep)' : 'var(--warning)'}`,
+      fontSize: 13, color: ok ? 'var(--lime-ink)' : '#8A6500',
+    }}>
+      {ok ? <IconCheck size={16} /> : <IconWarn size={16} />}
+      <span>{ok ? okText : warnText}</span>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+  13.  Hamburger Drawer
+   ══════════════════════════════════════════════════════════ */
+function Drawer({ open, onClose, onExport, view, setView }) {
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  const item = (label, onClick, icon, active) => (
+    <button onClick={onClick}
+      style={{
+        display: 'flex', alignItems: 'center', gap: 12,
+        padding: '14px 20px', background: 'transparent',
+        border: 'none', color: active ? 'var(--lime)' : 'var(--paper)',
+        fontSize: 15, fontWeight: active ? 600 : 400,
+        cursor: 'pointer', textAlign: 'right', width: '100%',
+        borderRadius: 'var(--radius-md)',
+      }}>
+      {icon}
+      {label}
+    </button>
+  );
+
+  const goAnalysis = () => { setView('analysis'); onClose(); };
+  const goHome = () => { setView('home'); onClose(); };
+
+  return (
+    <>
+      <div onClick={onClose}
+        style={{
+          position: 'fixed', inset: 0, zIndex: 70,
+          background: 'rgba(10,10,10,0.5)', backdropFilter: 'blur(2px)',
+        }} />
+      <aside
+        className="drawer-in"
+        style={{
+          position: 'fixed', top: 0, right: 0, bottom: 0, zIndex: 71,
+          width: 280, background: 'var(--ink)',
+          padding: '20px 14px', display: 'flex', flexDirection: 'column', gap: 6,
+        }}
+        role="dialog" aria-label="תפריט">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                      padding: '4px 8px', marginBottom: 12 }}>
+          <Logo size={32} />
+          <button onClick={onClose} aria-label="סגור תפריט"
+            style={{ color: 'var(--paper)', background: 'transparent', border: 'none',
+                     padding: 6, cursor: 'pointer', borderRadius: 8 }}>
+            <IconClose />
+          </button>
+        </div>
+        {item('בית', goHome, <IconCheck size={18} />, view === 'home')}
+        <button onClick={goAnalysis}
+          aria-label="ניתוח הוצאות"
+          aria-current={view === 'analysis'}
+          style={{
+            margin: '6px 4px 10px',
+            padding: '14px 22px',
+            background: 'linear-gradient(135deg, #C7FF3D 0%, #9FE21A 100%)',
+            color: 'var(--ink)',
+            border: 'none',
+            borderRadius: 'var(--radius-pill)',
+            fontFamily: "'Space Grotesk', sans-serif",
+            fontWeight: 600, fontSize: 16, letterSpacing: '-0.01em',
+            cursor: 'pointer',
+            boxShadow: view === 'analysis'
+              ? '0 0 0 2px var(--lime-soft), 0 8px 24px rgba(199,255,61,0.4)'
+              : '0 6px 20px rgba(199,255,61,0.28)',
+            transition: 'transform 100ms ease, box-shadow 150ms ease',
+          }}>
+          ניתוח הוצאות
+        </button>
+        {item('היסטוריה (בקרוב)', () => alert('יבוא במסך הבא'), <IconInfo size={18} />)}
+        {item('הגדרות (בקרוב)', () => alert('יבוא במסך הבא'), <IconEdit size={18} />)}
+        {item('ייצוא לאקסל', onExport, <IconExport size={18} />)}
+      </aside>
+    </>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+  14.  TopBar
+   ══════════════════════════════════════════════════════════ */
+function TopBar({ onMenuToggle }) {
+  return (
+    <header
+      style={{
+        position: 'sticky', top: 0, zIndex: 30,
+        background: 'rgba(245,244,239,0.92)', backdropFilter: 'blur(8px)',
+        borderBottom: '1px solid var(--paper-3)',
+      }}>
+      <div style={{
+        maxWidth: 1100, margin: '0 auto', padding: '14px 20px',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      }}>
+        <button onClick={onMenuToggle}
+          aria-label="פתח תפריט"
+          style={{
+            background: 'transparent', border: 'none',
+            color: 'var(--ink)', cursor: 'pointer',
+            padding: 8, borderRadius: 8,
+          }}>
+          <IconMenu size={24} />
+        </button>
+        <Logo size={36} />
+      </div>
+    </header>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+  14b. Analysis View — "Save your money"
+   ══════════════════════════════════════════════════════════ */
+const ANALYSIS_PALETTE = ['#E8FFA5', '#C7FF3D', '#9FE21A', '#5C8B0A'];
+const FIXED_LABEL = 'הוראות קבע';
+const ALL_ANALYSIS_CATS = [...CATEGORIES, FIXED_LABEL];
+const colorForCategory = (cat) => {
+  const idx = ALL_ANALYSIS_CATS.indexOf(cat);
+  return ANALYSIS_PALETTE[(idx >= 0 ? idx : 0) % ANALYSIS_PALETTE.length];
+};
+
+function DonutChart({ data, total, size = 240, stroke = 28 }) {
+  const radius = (size - stroke) / 2;
+  const cx = size / 2, cy = size / 2;
+  const circumference = 2 * Math.PI * radius;
+
+  if (!data.length || total <= 0) {
+    return (
+      <div style={{ height: size, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <span style={{ color: 'var(--ink-300)', fontSize: 14 }}>אין נתונים להצגה</span>
+      </div>
+    );
+  }
+
+  let offset = 0;
+  return (
+    <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} role="img" aria-label="פילוג הוצאות">
+      <circle cx={cx} cy={cy} r={radius} fill="none"
+              stroke="var(--paper-3)" strokeWidth={stroke} />
+      {data.map((d) => {
+        const len = (d.value / total) * circumference;
+        const seg = (
+          <circle key={d.label}
+            cx={cx} cy={cy} r={radius}
+            fill="none"
+            stroke={colorForCategory(d.label)}
+            strokeWidth={stroke}
+            strokeDasharray={`${len} ${circumference - len}`}
+            strokeDashoffset={-offset}
+            transform={`rotate(-90 ${cx} ${cy})`}
+            strokeLinecap="butt"
+          />
+        );
+        offset += len;
+        return seg;
+      })}
+      <text x={cx} y={cy - 8} textAnchor="middle"
+            fontFamily="JetBrains Mono, monospace" fontSize="11"
+            fill="var(--ink-300)" letterSpacing="2.4">TOTAL</text>
+      <text x={cx} y={cy + 18} textAnchor="middle"
+            fontFamily="JetBrains Mono, monospace" fontSize="22" fontWeight="600"
+            fill="var(--ink)">{fmt(total)}</text>
+    </svg>
+  );
+}
+
+function FilterChips({ allCats, activeSet, onToggle, valueOf }) {
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      {allCats.map((cat) => {
+        const isActive = activeSet.has(cat);
+        const color = colorForCategory(cat);
+        const value = valueOf(cat);
+        const hasData = value > 0;
+        return (
+          <button key={cat}
+            onClick={() => onToggle(cat)}
+            disabled={!hasData}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8,
+              padding: '8px 14px', borderRadius: 'var(--radius-pill)',
+              border: `1.5px solid ${isActive ? '#5C8B0A' : 'var(--ink-100)'}`,
+              background: isActive ? color : 'var(--paper-2)',
+              color: 'var(--ink)',
+              fontFamily: "'Space Grotesk', sans-serif",
+              fontSize: 13, fontWeight: 500,
+              cursor: hasData ? 'pointer' : 'not-allowed',
+              opacity: hasData ? (isActive ? 1 : 0.6) : 0.35,
+              transition: 'background 120ms ease, opacity 120ms ease',
+            }}>
+            <span style={{
+              width: 9, height: 9, borderRadius: '50%',
+              background: color, border: '1px solid rgba(10,10,10,0.18)',
+            }} />
+            <span>{cat}</span>
+            {hasData && (
+              <span className="mono" dir="ltr" style={{ fontSize: 11, opacity: 0.7 }}>
+                {fmt(value)}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function CategoryList({ data, total }) {
+  if (!data.length) {
+    return (
+      <div style={{ padding: 24, textAlign: 'center', color: 'var(--ink-300)', fontSize: 14 }}>
+        אין קטגוריות להצגה — בחר/י קטגוריות פעילות.
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {data.map((d) => {
+        const pct = total > 0 ? (d.value / total) * 100 : 0;
+        return (
+          <div key={d.label} style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr auto',
+            alignItems: 'center', gap: 12,
+            padding: '12px 16px',
+            background: 'var(--paper)',
+            borderRadius: 'var(--radius-md)',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+              <div style={{ width: 12, height: 12, borderRadius: '50%',
+                            background: colorForCategory(d.label),
+                            boxShadow: '0 0 0 1px rgba(10,10,10,0.12)' }} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                  <span style={{ fontWeight: 500, fontSize: 14 }}>{d.label}</span>
+                  <span className="mono" dir="ltr" style={{ fontSize: 11, color: 'var(--ink-300)' }}>
+                    {pct.toFixed(1)}%
+                  </span>
+                </div>
+                <div style={{
+                  height: 6, background: 'var(--paper-3)',
+                  borderRadius: 999, overflow: 'hidden',
+                }}>
+                  <div style={{
+                    width: `${pct}%`, height: '100%',
+                    background: colorForCategory(d.label),
+                    transition: 'width 200ms ease',
+                  }} />
+                </div>
+              </div>
+            </div>
+            <span className="mono" dir="ltr" style={{ fontSize: 16, fontWeight: 600, whiteSpace: 'nowrap' }}>
+              {fmt(d.value)}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function AnalysisView({ creditCharges, fixedCharges, onBack }) {
+  // Aggregate by category
+  const byCategoryAll = useMemo(() => {
+    const m = {};
+    for (const c of creditCharges) {
+      const cat = c.category || 'אחר';
+      m[cat] = (m[cat] || 0) + (c.amount || 0);
+    }
+    const fixedSum = fixedCharges.reduce(
+      (s, c) => s + (c.cycle === 'yearly' ? c.amount / 12 : c.amount), 0
+    );
+    if (fixedSum > 0) m[FIXED_LABEL] = fixedSum;
+    return m;
+  }, [creditCharges, fixedCharges]);
+
+  // Default: all categories with data are active
+  const initialActive = useMemo(() => new Set(
+    Object.keys(byCategoryAll).filter(c => byCategoryAll[c] > 0)
+  ), [byCategoryAll]);
+  const [active, setActive] = useState(initialActive);
+
+  // Reset when data shape changes
+  useEffect(() => { setActive(initialActive); }, [initialActive]);
+
+  const toggle = (cat) => {
+    setActive((prev) => {
+      const next = new Set(prev);
+      if (next.has(cat)) next.delete(cat); else next.add(cat);
+      return next;
+    });
+  };
+
+  const visibleData = ALL_ANALYSIS_CATS
+    .filter(c => active.has(c) && (byCategoryAll[c] || 0) > 0)
+    .map(c => ({ label: c, value: byCategoryAll[c] }))
+    .sort((a, b) => b.value - a.value);
+  const totalVisible = visibleData.reduce((s, d) => s + d.value, 0);
+
+  return (
+    <main style={{ maxWidth: 980, margin: '0 auto', padding: '28px 20px 60px' }}>
+      <button onClick={onBack}
+        style={{
+          display: 'inline-flex', alignItems: 'center', gap: 8,
+          background: 'transparent', border: 'none',
+          color: 'var(--ink-500)', cursor: 'pointer',
+          fontFamily: "'Space Grotesk', sans-serif",
+          fontSize: 14, padding: 0, marginBottom: 20,
+        }}>
+        ← חזרה לבית
+      </button>
+
+      <div className="caption" style={{ marginBottom: 8 }}>EXPENSE ANALYSIS</div>
+      <h1 style={{
+        margin: 0,
+        fontFamily: "'Space Grotesk', sans-serif",
+        fontWeight: 600, fontSize: 56, lineHeight: '60px',
+        letterSpacing: '-0.03em', color: 'var(--ink)',
+      }}>
+        Save your money
+      </h1>
+      <p style={{
+        marginTop: 8, marginBottom: 28,
+        color: 'var(--ink-300)', fontSize: 15,
+      }}>
+        ראו על מה כסף נשפך הכי הרבה החודש, וסננו קטגוריות כדי לזהות הזדמנויות חיסכון.
+      </p>
+
+      <section className="sym-card" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'auto 1fr',
+          gap: 32, alignItems: 'center',
+        }}>
+          <DonutChart data={visibleData} total={totalVisible} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+            <div>
+              <div className="caption">סינון קטגוריות</div>
+              <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--ink-300)' }}>
+                לחיצה כדי להוציא או להחזיר קטגוריה.
+              </p>
+            </div>
+            <FilterChips
+              allCats={ALL_ANALYSIS_CATS}
+              activeSet={active}
+              onToggle={toggle}
+              valueOf={(c) => byCategoryAll[c] || 0}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="sym-card" style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <header>
+          <div className="caption">פירוט לפי קטגוריה</div>
+          <h2 style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.015em', margin: '6px 0 0' }}>
+            איפה הכסף נשפך
+          </h2>
+        </header>
+        <CategoryList data={visibleData} total={totalVisible} />
+      </section>
+    </main>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+  15.  Storage helpers
+   ══════════════════════════════════════════════════════════ */
+function loadJSON(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw == null) return fallback;
+    return JSON.parse(raw);
+  } catch (e) { return fallback; }
+}
+function saveJSON(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+}
+
+async function loadSeed() {
+  try {
+    const r = await fetch('assets/seed.json');
+    if (!r.ok) throw new Error('seed not found');
+    return await r.json();
+  } catch (e) {
+    return { creditCharges: [], fixedCharges: [], partners: [] };
+  }
+}
+
+/* ════════════════════════════════════════════════════════════
+  16.  App (orchestrator)
+   ══════════════════════════════════════════════════════════ */
+function App() {
+  const [showSplash, setShowSplash] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const [view, setView] = useState('home'); // 'home' | 'analysis'
+
+  const [creditCharges, setCreditCharges] = useState([]);
+  const [fixedCharges, setFixedCharges] = useState([]);
+  const [partners, setPartners] = useState([]);
+  const [splitMode, setSplitMode] = useState('equal');
+  const [splitCount, setSplitCount] = useState(2);
+
+  const [modal, setModal] = useState(null);
+  // modal: { type: 'credit-form'|'fixed-form'|'partner-form'|'scan-review', payload: ... }
+
+  // --- Hydrate state on mount ---
+  useEffect(() => {
+    (async () => {
+      const cc = loadJSON(STORAGE_KEYS.credit, null);
+      const fx = loadJSON(STORAGE_KEYS.fixed, null);
+      const pp = loadJSON(STORAGE_KEYS.partners, null);
+      const sm = loadJSON(STORAGE_KEYS.splitMode, null);
+      const sc = loadJSON(STORAGE_KEYS.splitCount, null);
+      let initial = null;
+      if (cc == null || fx == null || pp == null) {
+        initial = await loadSeed();
+      }
+      setCreditCharges(cc ?? (initial?.creditCharges || []).map(x => ({ id: uid(), ...x })));
+      setFixedCharges(fx ?? (initial?.fixedCharges || []).map(x => ({ id: uid(), ...x })));
+      setPartners(pp ?? (initial?.partners || []).map(x => ({ id: uid(), ...x })));
+      if (sm) setSplitMode(sm);
+      if (sc) setSplitCount(sc);
+      setHydrated(true);
+    })();
+  }, []);
+
+  // --- Persist on change (only after hydration) ---
+  useEffect(() => { if (hydrated) saveJSON(STORAGE_KEYS.credit, creditCharges); }, [creditCharges, hydrated]);
+  useEffect(() => { if (hydrated) saveJSON(STORAGE_KEYS.fixed, fixedCharges); }, [fixedCharges, hydrated]);
+  useEffect(() => { if (hydrated) saveJSON(STORAGE_KEYS.partners, partners); }, [partners, hydrated]);
+  useEffect(() => { if (hydrated) saveJSON(STORAGE_KEYS.splitMode, splitMode); }, [splitMode, hydrated]);
+  useEffect(() => { if (hydrated) saveJSON(STORAGE_KEYS.splitCount, splitCount); }, [splitCount, hydrated]);
+
+  useEffect(() => {
+    document.getElementById('root')?.removeAttribute('aria-busy');
+  }, [hydrated]);
+
+  // --- Totals ---
+  const ccTotal = useMemo(
+    () => creditCharges.reduce((s, c) => s + (c.amount || 0), 0),
+    [creditCharges]
+  );
+  const fixedTotal = useMemo(
+    () => fixedCharges.reduce((s, c) => s + (c.cycle === 'yearly' ? c.amount / 12 : c.amount), 0),
+    [fixedCharges]
+  );
+  const grandTotal = ccTotal + fixedTotal;
+
+  // --- CRUD ---
+  const saveCredit = (item) => {
+    setCreditCharges((cs) =>
+      item.id && cs.find((c) => c.id === item.id)
+        ? cs.map((c) => (c.id === item.id ? item : c))
+        : [...cs, { ...item, id: uid() }]
+    );
+  };
+  const saveFixed = (item) => {
+    setFixedCharges((cs) =>
+      item.id && cs.find((c) => c.id === item.id)
+        ? cs.map((c) => (c.id === item.id ? item : c))
+        : [...cs, { ...item, id: uid() }]
+    );
+  };
+  const savePartner = (item) => {
+    setPartners((ps) =>
+      item.id && ps.find((p) => p.id === item.id)
+        ? ps.map((p) => (p.id === item.id ? item : p))
+        : [...ps, { ...item, id: uid() }]
+    );
+  };
+
+  // --- Smart-Scan upload handler ---
+  const handleUpload = async (kind, file) => {
+    try {
+      const wb = await readWorkbook(file);
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const mapped = smartParseSheet(sheet, kind);
+      const existing = kind === 'credit' ? creditCharges : fixedCharges;
+      const classified = classifyRows(mapped, existing, kind);
+      setModal({ type: 'scan-review', payload: { kind, classified } });
+    } catch (e) {
+      console.error(e);
+      alert('שגיאה בקריאת הקובץ. ודא/י שזה אקסל תקני.');
+    }
+  };
+
+  const importChosen = (kind, chosen) => {
+    if (kind === 'credit') {
+      setCreditCharges((cs) => [...cs, ...chosen.map(({ id, ...r }) => ({ ...r, id: uid() }))]);
+    } else {
+      setFixedCharges((cs) => [...cs, ...chosen.map(({ id, ...r }) => ({ ...r, id: uid() }))]);
+    }
+  };
+
+  // --- Excel export ---
+  const exportXlsx = () => {
+    const wb = XLSX.utils.book_new();
+    const cc = XLSX.utils.json_to_sheet(creditCharges.map(c => ({
+      'בית עסק': c.merchant, 'תאריך': c.date, 'קטגוריה': c.category, 'סכום': c.amount,
+    })));
+    const fx = XLSX.utils.json_to_sheet(fixedCharges.map(c => ({
+      'שם': c.name, 'מחזור': c.cycle === 'yearly' ? 'שנתי' : 'חודשי',
+      'חיוב הבא': c.nextDue, 'סכום': c.amount,
+    })));
+    const pt = XLSX.utils.json_to_sheet(partners.map(p => ({
+      'שם': p.name, 'טלפון': p.phone || '',
+      'אחוז': p.percent || '', 'סכום קבוע': p.fixed || '',
+    })));
+    XLSX.utils.book_append_sheet(wb, cc, 'חיובי אשראי');
+    XLSX.utils.book_append_sheet(wb, fx, 'הוראות קבע');
+    XLSX.utils.book_append_sheet(wb, pt, 'שותפים');
+    XLSX.writeFile(wb, `sym-export-${todayStr()}.xlsx`);
+  };
+
+  // --- Render ---
+  if (!hydrated) {
+    return showSplash ? <Splash onDone={() => setShowSplash(false)} /> : null;
+  }
+
+  return (
+    <>
+      {showSplash && <Splash onDone={() => setShowSplash(false)} />}
+
+      <TopBar onMenuToggle={() => setDrawerOpen(true)} />
+      <Drawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        onExport={() => { exportXlsx(); setDrawerOpen(false); }}
+        view={view}
+        setView={setView}
+      />
+
+      {view === 'analysis' ? (
+        <AnalysisView
+          creditCharges={creditCharges}
+          fixedCharges={fixedCharges}
+          onBack={() => setView('home')}
+        />
+      ) : (
+      <main style={{ maxWidth: 1100, margin: '0 auto', padding: '28px 20px 60px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
+          {/* Container 1: Credit */}
+          <ChargesContainer
+            caption="CREDIT CARD"
+            title="פירוט חיובים"
+            count={creditCharges.length}
+            charges={creditCharges}
+            total={ccTotal}
+            onAdd={() => setModal({ type: 'credit-form', payload: null })}
+            onEdit={(c) => setModal({ type: 'credit-form', payload: c })}
+            onDelete={(id) => setCreditCharges((cs) => cs.filter((c) => c.id !== id))}
+            onUpload={(file) => handleUpload('credit', file)}
+            amountOf={(c) => c.amount}
+            renderRow={(c) => (
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 500, fontSize: 14 }}>{c.merchant}</span>
+                  <CategoryBadge cat={c.category} />
+                </div>
+                <div className="mono" style={{ fontSize: 11, color: 'var(--ink-300)', marginTop: 2 }}>
+                  {fmtDate(c.date)}
+                </div>
+              </div>
+            )}
+          />
+
+          {/* Container 2: Fixed */}
+          <ChargesContainer
+            caption="STANDING ORDERS"
+            title="הוראות קבע"
+            info="חיובים קבועים — הרשאות לחיוב חשבון עו״ש"
+            count={fixedCharges.length}
+            charges={fixedCharges}
+            total={fixedTotal}
+            onAdd={() => setModal({ type: 'fixed-form', payload: null })}
+            onEdit={(c) => setModal({ type: 'fixed-form', payload: c })}
+            onDelete={(id) => setFixedCharges((cs) => cs.filter((c) => c.id !== id))}
+            onUpload={(file) => handleUpload('fixed', file)}
+            amountOf={(c) => (c.cycle === 'yearly' ? c.amount / 12 : c.amount)}
+            renderRow={(c) => (
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 500, fontSize: 14 }}>{c.name}</span>
+                  <span style={{
+                    fontSize: 10, fontFamily: 'JetBrains Mono, monospace',
+                    letterSpacing: '0.08em', textTransform: 'uppercase',
+                    padding: '2px 8px', borderRadius: 'var(--radius-pill)',
+                    background: c.cycle === 'yearly' ? '#FFE7A1' : '#DFFBE0',
+                    color: c.cycle === 'yearly' ? '#7A5A00' : '#1F7028',
+                  }}>
+                    {c.cycle === 'yearly' ? 'שנתי' : 'חודשי'}
+                  </span>
+                </div>
+                <div className="mono" style={{ fontSize: 11, color: 'var(--ink-300)', marginTop: 2 }}>
+                  חיוב הבא: {fmtDate(c.nextDue)}
+                </div>
+              </div>
+            )}
+          />
+        </div>
+
+        <div style={{ marginTop: 20 }}>
+          <SplitSection
+            ccTotal={ccTotal}
+            fixedTotal={fixedTotal}
+            grandTotal={grandTotal}
+            partners={partners}
+            setPartners={setPartners}
+            splitMode={splitMode}
+            setSplitMode={setSplitMode}
+            splitCount={splitCount}
+            setSplitCount={setSplitCount}
+            onAddPartner={() => setModal({ type: 'partner-form', payload: null })}
+          />
+        </div>
+      </main>
+      )}
+
+      {/* ── Modals ── */}
+      {modal?.type === 'credit-form' && (
+        <Modal title={modal.payload ? 'עריכת חיוב' : 'הוספת חיוב'} onClose={() => setModal(null)}>
+          <CreditForm initial={modal.payload} onSave={saveCredit} onClose={() => setModal(null)} />
+        </Modal>
+      )}
+      {modal?.type === 'fixed-form' && (
+        <Modal title={modal.payload ? 'עריכת הוראת קבע' : 'הוספת הוראת קבע'} onClose={() => setModal(null)}>
+          <FixedForm initial={modal.payload} onSave={saveFixed} onClose={() => setModal(null)} />
+        </Modal>
+      )}
+      {modal?.type === 'partner-form' && (
+        <Modal title="הוספת שותף" onClose={() => setModal(null)}>
+          <PartnerForm initial={modal.payload} onSave={savePartner} onClose={() => setModal(null)} />
+        </Modal>
+      )}
+      {modal?.type === 'scan-review' && (
+        <ScanReviewModal
+          kind={modal.payload.kind}
+          classified={modal.payload.classified}
+          onConfirm={(chosen) => importChosen(modal.payload.kind, chosen)}
+          onClose={() => setModal(null)}
+        />
+      )}
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>

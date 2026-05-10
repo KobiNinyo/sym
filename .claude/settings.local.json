@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir -p \"/Users/kobininyo/Documents/Work/vive coding/SYM/assets\")",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(npx --version)",
+      "Read(//usr/bin/**)",
+      "Bash(/usr/bin/python3 -c \"import http.server\")"
+    ]
+  }
+}
