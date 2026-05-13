@@ -146,6 +146,31 @@ const { useState, useMemo, useRef, useEffect, useCallback } = React;
    1.  Constants
    ══════════════════════════════════════════════════════════ */
 const CATEGORIES = ['מזון', 'קניות', 'בידור', 'שירותים', 'תחבורה', 'בריאות', 'אחר'];
+const CAT_KEYWORDS = {
+  'מזון':    ['סופר','שופרסל','רמי לוי','wolt','מסעדה','קפה','בית קפה','בורגר','pizza','פיצה','דובדבן','pm:am','בייקרי','רולדין','גרוסר','sushi','סושי','מתחם','מקדונלד','מקדונלדס','גולדה','קנטינה','אנג׳ל','אנגל','שטראוס','תנובה','גרילרים'],
+  'קניות':   ['aliexpress','amazon','אמזון','ksp','איקאה','ikea','zara','h&m','goodies','גודיס','שופ','shop','קסטרו','castro','golf','פוקס','renuar','רנואר','סטוק','outlet','אאוטלט'],
+  'בידור':   ['דיסני','disney','netflix','נטפליקס','spotify','ספוטיפיי','youtube','קולנוע','תיאטרון','הופעה','apple music','steam','playstation','xbox','nintendo','גימינג','gaming','פוקר','poker','קזינו'],
+  'שירותים': ['אינטרנט','בזק','הוט','cellcom','pelephone','partner','סלקום','פלאפון','פרטנר','google','icloud','adobe','dropbox','חברת חשמל','חשמל','מים','גז','חברת גז','חיוב חודשי'],
+  'תחבורה':  ['דלק','פז','סונול','דור אלון','gett','גט','אגד','דן','רכבת','חניון','parking','toll','כביש 6','כביש6','אוטו','uber','אובר','moovit','שטיניצקי','שמן מנוע','tire','צמיג','גלגל','מוסך'],
+  'בריאות':  ['קופת חולים','תרופות','בית מרקחת','רופא','דנטל','אופטיקה','מרפא','רוקח','סופר פארם','superpharm','פארם','ניומן','דנטרל','שיניים','פיזיותרפיה'],
+};
+
+function autoCategorize(name) {
+  if (!name) return 'אחר';
+  const m = String(name).toLowerCase().trim();
+  let bestCat = 'אחר';
+  let bestLen = 0;
+  for (const [cat, kws] of Object.entries(CAT_KEYWORDS)) {
+    for (const kw of kws) {
+      const kwLower = kw.toLowerCase();
+      if (kwLower.length > bestLen && m.includes(kwLower)) {
+        bestCat = cat;
+        bestLen = kwLower.length;
+      }
+    }
+  }
+  return bestCat;
+}
 const CAT_COLORS = {
   'מזון':    { bg: '#FFF3D6', fg: '#7A5A00', bd: '#FFE7A1' },
   'קניות':   { bg: '#FFE0EE', fg: '#9F1F60', bd: '#FFB9D8' },
@@ -226,13 +251,16 @@ function mapCreditRows(rows) {
   if (!merchantCol || !amountCol) return null;
   const dateCol = findCol(headers, DATE_KEYS);
   return rows
-    .map(r => ({
-      id: uid(),
-      merchant: String(r[merchantCol] || '').trim(),
-      date: dateCol ? (normalizeDate(r[dateCol]) || todayStr()) : todayStr(),
-      category: 'אחר',
-      amount: Math.abs(parseFloat(r[amountCol]) || 0),
-    }))
+    .map(r => {
+      const merchant = String(r[merchantCol] || '').trim();
+      return {
+        id: uid(),
+        merchant,
+        date: dateCol ? (normalizeDate(r[dateCol]) || todayStr()) : todayStr(),
+        category: autoCategorize(merchant),
+        amount: Math.abs(parseFloat(r[amountCol]) || 0),
+      };
+    })
     .filter(t => t.merchant && t.amount > 0);
 }
 
@@ -351,7 +379,7 @@ function smartParseSheet(sheet, kind) {
       id: uid(),
       merchant: name,
       date: date || todayStr(),
-      category: 'אחר',
+      category: autoCategorize(name),
       amount,
     }));
   }
@@ -1339,7 +1367,18 @@ function TopBar({ onMenuToggle }) {
 /* ════════════════════════════════════════════════════════════
   14b. Analysis View — "Save your money"
    ══════════════════════════════════════════════════════════ */
-const ANALYSIS_PALETTE = ['#E8FFA5', '#C7FF3D', '#9FE21A', '#5C8B0A'];
+// 8 צבעי ליים ייחודיים — אחד לכל קטגוריה (כולל "הוראות קבע"),
+// מסודרים מהבהיר לכהה. כל הצבעים בעלי קונטרסט מספיק עם צ׳ק שחור.
+const ANALYSIS_PALETTE = [
+  '#E8FFA5', // lime-soft (קיים)
+  '#D9FF6E', // new — mid-light
+  '#C7FF3D', // lime — brand (קיים)
+  '#B0EE25', // new — between brand & deep
+  '#9FE21A', // lime-deep (קיים)
+  '#82C912', // new — mid-deep
+  '#6BA60B', // new — between deep & ink
+  '#5C8B0A', // lime-ink (קיים)
+];
 const FIXED_LABEL = 'הוראות קבע';
 const ALL_ANALYSIS_CATS = [...CATEGORIES, FIXED_LABEL];
 const colorForCategory = (cat) => {
@@ -1392,43 +1431,73 @@ function DonutChart({ data, total, size = 240, stroke = 28 }) {
   );
 }
 
-function FilterChips({ allCats, activeSet, onToggle, valueOf }) {
+function FilterChips({ allCats, activeSet, onToggle, valueOf, onSelectAll, onClear }) {
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-      {allCats.map((cat) => {
-        const isActive = activeSet.has(cat);
-        const color = colorForCategory(cat);
-        const value = valueOf(cat);
-        const hasData = value > 0;
-        return (
-          <button key={cat}
-            onClick={() => onToggle(cat)}
-            disabled={!hasData}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 8,
-              padding: '8px 14px', borderRadius: 'var(--radius-pill)',
-              border: `1.5px solid ${isActive ? '#5C8B0A' : 'var(--ink-100)'}`,
-              background: isActive ? color : 'var(--paper-2)',
-              color: 'var(--ink)',
-              fontFamily: "'Space Grotesk', sans-serif",
-              fontSize: 13, fontWeight: 500,
-              cursor: hasData ? 'pointer' : 'not-allowed',
-              opacity: hasData ? (isActive ? 1 : 0.6) : 0.35,
-              transition: 'background 120ms ease, opacity 120ms ease',
-            }}>
-            <span style={{
-              width: 9, height: 9, borderRadius: '50%',
-              background: color, border: '1px solid rgba(10,10,10,0.18)',
-            }} />
-            <span>{cat}</span>
-            {hasData && (
-              <span className="mono" dir="ltr" style={{ fontSize: 11, opacity: 0.7 }}>
-                {fmt(value)}
-              </span>
-            )}
-          </button>
-        );
-      })}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', gap: 14, fontSize: 12 }}>
+        <button onClick={onSelectAll}
+          style={{
+            background: 'transparent', border: 'none', padding: 0,
+            color: '#5C8B0A', cursor: 'pointer',
+            fontFamily: "'Space Grotesk', sans-serif", fontWeight: 600,
+            textDecoration: 'underline',
+          }}>
+          בחר הכל
+        </button>
+        <button onClick={onClear}
+          style={{
+            background: 'transparent', border: 'none', padding: 0,
+            color: '#6B6B68', cursor: 'pointer',
+            fontFamily: "'Space Grotesk', sans-serif", fontWeight: 500,
+            textDecoration: 'underline',
+          }}>
+          נקה
+        </button>
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {allCats.map((cat) => {
+          const isActive = activeSet.has(cat);
+          const color = colorForCategory(cat);
+          const value = valueOf(cat);
+          const hasData = value > 0;
+          return (
+            <button key={cat}
+              onClick={() => onToggle(cat)}
+              disabled={!hasData}
+              aria-pressed={isActive}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 8,
+                padding: '8px 14px', borderRadius: 'var(--radius-pill)',
+                border: `1.5px solid ${isActive ? '#5C8B0A' : '#D8D7D1'}`,
+                background: isActive ? color : '#FAFAF7',
+                color: isActive ? '#0A0A0A' : '#6B6B68',
+                fontFamily: "'Space Grotesk', sans-serif",
+                fontSize: 13, fontWeight: 500,
+                cursor: hasData ? 'pointer' : 'not-allowed',
+                opacity: hasData ? (isActive ? 1 : 0.55) : 0.3,
+                textDecoration: !isActive && hasData ? 'line-through' : 'none',
+              }}>
+              {isActive ? (
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                     stroke="#0A0A0A" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 13l4 4L19 7" />
+                </svg>
+              ) : (
+                <span style={{
+                  width: 9, height: 9, borderRadius: '50%',
+                  background: color, border: '1px solid rgba(10,10,10,0.18)',
+                }} />
+              )}
+              <span>{cat}</span>
+              {hasData && (
+                <span className="mono" dir="ltr" style={{ fontSize: 11, opacity: 0.7 }}>
+                  {fmt(value)}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -1487,7 +1556,9 @@ function CategoryList({ data, total }) {
   );
 }
 
-function AnalysisView({ creditCharges, fixedCharges, onBack }) {
+function AnalysisView({ creditCharges, fixedCharges, onBack, onAutoCategorize }) {
+  // Count credit rows still classified as 'אחר' so we know whether to show the action
+  const unclassifiedCount = creditCharges.filter(c => (c.category || 'אחר') === 'אחר').length;
   // Aggregate by category
   const byCategoryAll = useMemo(() => {
     const m = {};
@@ -1518,6 +1589,8 @@ function AnalysisView({ creditCharges, fixedCharges, onBack }) {
       return next;
     });
   };
+  const selectAll = () => setActive(new Set(Object.keys(byCategoryAll).filter(c => byCategoryAll[c] > 0)));
+  const clearAll  = () => setActive(new Set());
 
   const visibleData = ALL_ANALYSIS_CATS
     .filter(c => active.has(c) && (byCategoryAll[c] || 0) > 0)
@@ -1548,11 +1621,33 @@ function AnalysisView({ creditCharges, fixedCharges, onBack }) {
         Save your money
       </h1>
       <p style={{
-        marginTop: 8, marginBottom: 28,
+        marginTop: 8, marginBottom: 20,
         color: 'var(--ink-300)', fontSize: 15,
       }}>
         ראו על מה כסף נשפך הכי הרבה החודש, וסננו קטגוריות כדי לזהות הזדמנויות חיסכון.
       </p>
+
+      {unclassifiedCount > 0 && (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          gap: 12, padding: '12px 16px', marginBottom: 24,
+          background: '#E8FFA5', border: '1px solid #9FE21A',
+          borderRadius: 'var(--radius-md)', fontSize: 13,
+        }}>
+          <span style={{ color: '#5C8B0A' }}>
+            {unclassifiedCount} חיובי אשראי עוד לא מסווגים לקטגוריה.
+          </span>
+          <button onClick={onAutoCategorize}
+            style={{
+              background: '#0A0A0A', color: '#C7FF3D', border: 'none',
+              padding: '6px 14px', borderRadius: 'var(--radius-pill)',
+              fontFamily: "'Space Grotesk', sans-serif", fontSize: 12, fontWeight: 600,
+              cursor: 'pointer', whiteSpace: 'nowrap',
+            }}>
+            סווג אוטומטית
+          </button>
+        </div>
+      )}
 
       <section className="sym-card" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         <div style={{
@@ -1573,6 +1668,8 @@ function AnalysisView({ creditCharges, fixedCharges, onBack }) {
               activeSet={active}
               onToggle={toggle}
               valueOf={(c) => byCategoryAll[c] || 0}
+              onSelectAll={selectAll}
+              onClear={clearAll}
             />
           </div>
         </div>
@@ -1765,6 +1862,13 @@ function App() {
           creditCharges={creditCharges}
           fixedCharges={fixedCharges}
           onBack={() => setView('home')}
+          onAutoCategorize={() => {
+            setCreditCharges((cs) => cs.map((c) => {
+              if ((c.category || 'אחר') !== 'אחר') return c;
+              const guess = autoCategorize(c.merchant);
+              return guess === 'אחר' ? c : { ...c, category: guess };
+            }));
+          }}
         />
       ) : (
       <main style={{ maxWidth: 1100, margin: '0 auto', padding: '28px 20px 60px' }}>
